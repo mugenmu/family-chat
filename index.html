@@ -358,6 +358,8 @@ const ROOM_ID = "family2025";
 <!-- Firebase SDKs -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
 
 <script>
 // ═══════════════ ИНИЦИАЛИЗАЦИЯ ═══════════════
@@ -366,7 +368,59 @@ const db = firebase.database();
 const roomRef = db.ref(`rooms/${ROOM_ID}`);
 const msgsRef = roomRef.child('messages');
 const callRef = roomRef.child('call');
-const presRef = roomRef.child('presence');
+const presRef   = roomRef.child('presence');
+const tokensRef = roomRef.child('fcmTokens');
+
+// ═══════════════ PUSH-УВЕДОМЛЕНИЯ ═══════════════
+// ⬇️  После деплоя Cloudflare Worker вставь сюда его URL
+const WORKER_URL = 'СЮДА_URL_ТВОЕГО_WORKER';
+const VAPID_KEY  = 'BOyIoL3Pyo0z-YxKS-S1U545S7_ijwZgBoMAG0SbxnN16nn49p5Fd2QkL35-a_NEWv2T7d06R6AVc8llJpl-n_o';
+
+let messaging = null;
+try { messaging = firebase.messaging(); } catch(e) {}
+
+async function initPush() {
+  if (!messaging) return;
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return;
+    await navigator.serviceWorker.register('firebase-messaging-sw.js');
+    const token = await messaging.getToken({ vapidKey: VAPID_KEY });
+    if (token) {
+      tokensRef.child(myId).set({ token, name: myName, ts: Date.now() });
+    }
+    // Foreground-уведомления (когда вкладка открыта, но не в фокусе)
+    messaging.onMessage(payload => {
+      const { title, body } = payload.notification;
+      if (Notification.permission === 'granted') {
+        new Notification(title, {
+          body,
+          icon: 'https://em-content.zobj.net/source/google/387/speech-balloon_1f4ac.png',
+          tag: 'family-chat',
+          renotify: true,
+        });
+      }
+    });
+  } catch(e) { console.warn('Push init failed:', e); }
+}
+
+async function notifyOthers(text) {
+  if (!WORKER_URL || WORKER_URL.startsWith('СЮДА')) return;
+  try {
+    const snap = await tokensRef.once('value');
+    const all = snap.val() || {};
+    const tokens = Object.entries(all)
+      .filter(([id]) => id !== myId)
+      .map(([, v]) => v.token)
+      .filter(Boolean);
+    if (!tokens.length) return;
+    fetch(WORKER_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tokens, senderName: myName, text })
+    });
+  } catch(e) {}
+}
 
 let myName = localStorage.getItem('chatName') || '';
 let myId   = localStorage.getItem('chatId')   || (Math.random().toString(36).slice(2));
@@ -417,6 +471,7 @@ function initChat() {
 
   loadMessages();
   listenForCalls();
+  initPush();
 }
 
 // ═══════════════ СООБЩЕНИЯ ═══════════════
@@ -503,6 +558,7 @@ function sendText() {
     senderId: myId,
     ts: Date.now()
   });
+  notifyOthers(myName + ': ' + text);
   input.value = '';
   input.style.height = 'auto';
 }
