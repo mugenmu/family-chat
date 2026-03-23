@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Семейный чат</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #23263a;
+    --accent: #4f8ef7;
+    --accent2: #34d399;
+    --danger: #f87171;
+    --text: #e8eaf0;
+    --text2: #8b90a7;
+    --border: #2e3250;
+    --mine: #1e3a5f;
+    --theirs: #23263a;
+    --radius: 14px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── Header ── */
+  #header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  #header-info { flex: 1; min-width: 0; }
+  #header-title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #header-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  #online-dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; flex-shrink: 0; }
+  #online-dot.online { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+
+  #call-btn {
+    background: var(--accent2);
+    border: none; border-radius: 50%;
+    width: 40px; height: 40px;
+    cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.15s, background 0.2s;
+    flex-shrink: 0;
+  }
+  #call-btn:hover { transform: scale(1.08); }
+  #call-btn.in-call { background: var(--danger); animation: pulse 1.5s infinite; }
+  #call-btn.ringing { background: #f59e0b; animation: pulse 0.8s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0.3); }
+    50% { box-shadow: 0 0 0 8px rgba(255,255,255,0); }
+  }
+
+  /* ── Messages ── */
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    scroll-behavior: smooth;
+  }
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .msg-wrap { display: flex; flex-direction: column; max-width: 75%; }
+  .msg-wrap.mine { align-self: flex-end; align-items: flex-end; }
+  .msg-wrap.theirs { align-self: flex-start; align-items: flex-start; }
+
+  .msg-sender { font-size: 11px; color: var(--text2); margin-bottom: 3px; padding: 0 4px; }
+
+  .msg-bubble {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    font-size: 15px;
+    line-height: 1.5;
+    word-break: break-word;
+    position: relative;
+  }
+  .mine .msg-bubble { background: var(--mine); border-bottom-right-radius: 4px; }
+  .theirs .msg-bubble { background: var(--theirs); border-bottom-left-radius: 4px; }
+
+  .msg-time { font-size: 10px; color: var(--text2); margin-top: 3px; padding: 0 4px; }
+
+  /* audio message */
+  .audio-msg { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+  .audio-play-btn {
+    background: var(--accent);
+    border: none; border-radius: 50%;
+    width: 36px; height: 36px;
+    cursor: pointer; font-size: 14px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; color: white;
+    transition: transform 0.1s;
+  }
+  .audio-play-btn:hover { transform: scale(1.1); }
+  .audio-duration { font-size: 13px; color: var(--text2); }
+
+  .day-divider {
+    text-align: center;
+    color: var(--text2);
+    font-size: 11px;
+    margin: 8px 0;
+    position: relative;
+  }
+  .day-divider::before, .day-divider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 30%;
+    height: 1px;
+    background: var(--border);
+  }
+  .day-divider::before { left: 0; }
+  .day-divider::after { right: 0; }
+
+  /* ── Input area ── */
+  #input-area {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  #msg-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 10px 16px;
+    color: var(--text);
+    font-size: 15px;
+    outline: none;
+    resize: none;
+    max-height: 120px;
+    min-height: 42px;
+    line-height: 1.4;
+    transition: border-color 0.2s;
+  }
+  #msg-input:focus { border-color: var(--accent); }
+  #msg-input::placeholder { color: var(--text2); }
+
+  .icon-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    width: 42px; height: 42px;
+    cursor: pointer; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; color: var(--text);
+    transition: background 0.2s, transform 0.1s;
+  }
+  .icon-btn:hover { background: var(--border); transform: scale(1.05); }
+  .icon-btn:active { transform: scale(0.95); }
+
+  #voice-btn.recording {
+    background: var(--danger);
+    border-color: var(--danger);
+    animation: pulse 1s infinite;
+  }
+
+  #send-btn {
+    background: var(--accent);
+    border: none;
+    border-radius: 50%;
+    width: 42px; height: 42px;
+    cursor: pointer; font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s, transform 0.1s;
+  }
+  #send-btn:hover { background: #6ba3f9; transform: scale(1.05); }
+  #send-btn:active { transform: scale(0.95); }
+
+  /* ── Modals ── */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    backdrop-filter: blur(4px);
+  }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 32px;
+    max-width: 360px; width: 90%;
+    text-align: center;
+  }
+  .modal h2 { font-size: 22px; margin-bottom: 8px; }
+  .modal p { color: var(--text2); font-size: 14px; margin-bottom: 24px; line-height: 1.5; }
+  .modal input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-size: 16px;
+    outline: none;
+    margin-bottom: 12px;
+    transition: border-color 0.2s;
+  }
+  .modal input:focus { border-color: var(--accent); }
+  .modal button {
+    width: 100%;
+    background: var(--accent);
+    border: none; border-radius: 12px;
+    padding: 14px;
+    color: white; font-size: 16px; font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .modal button:hover { background: #6ba3f9; }
+
+  /* ── Incoming call overlay ── */
+  #incoming-call {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 200;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+  #incoming-call.show { display: flex; }
+  #incoming-call .caller { font-size: 20px; font-weight: 600; }
+  #incoming-call .subtitle { color: var(--text2); font-size: 14px; }
+  .call-actions { display: flex; gap: 32px; }
+  .call-action-btn {
+    width: 64px; height: 64px;
+    border-radius: 50%; border: none;
+    font-size: 28px; cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .call-action-btn:hover { transform: scale(1.1); }
+  .accept-btn { background: var(--accent2); }
+  .decline-btn { background: var(--danger); }
+
+  /* ── System message ── */
+  .sys-msg {
+    text-align: center;
+    color: var(--text2);
+    font-size: 12px;
+    padding: 4px;
+  }
+
+  /* ── Recording indicator ── */
+  #rec-indicator {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: rgba(248, 113, 113, 0.15);
+    border-radius: 20px;
+    font-size: 13px;
+    color: var(--danger);
+  }
+  #rec-indicator.show { display: flex; }
+  #rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+  @media (max-width: 480px) {
+    .msg-wrap { max-width: 88%; }
+    .modal { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════
+     ⚙️  КОНФИГ FIREBASE — вставь свои данные
+     ═══════════════════════════════════════════ -->
+<script>
+const FIREBASE_CONFIG = {
+  apiKey:            "AIzaSyA6Lb6E1SjYp23Jmcz12b-uR-TkWmBJMbE",
+  authDomain:        "family-chat-lipkins.firebaseapp.com",
+  databaseURL:       "https://family-chat-lipkins-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:         "family-chat-lipkins",
+  storageBucket:     "family-chat-lipkins.firebasestorage.app",
+  messagingSenderId: "3644442135293",
+  appId:             "1:3644442135293:web:cce6237874d90009176c94"
+};
+// Комната: можешь сменить на любое секретное слово
+const ROOM_ID = "family2025";
+</script>
+<!-- ════════════════════════════════════════ -->
+
+<!-- Setup modal -->
+<div class="modal-overlay" id="setup-modal">
+  <div class="modal">
+    <h2>👋 Привет!</h2>
+    <p>Как тебя называть в чате?</p>
+    <input id="name-input" type="text" placeholder="Например: Мама, Папа, Дима…" maxlength="20" autocomplete="off">
+    <button id="name-btn" onclick="saveName()">Войти в чат →</button>
+  </div>
+</div>
+
+<!-- Incoming call -->
+<div id="incoming-call">
+  <div style="font-size:48px">📞</div>
+  <div class="caller" id="caller-name">Входящий звонок</div>
+  <div class="subtitle">Голосовой звонок</div>
+  <div class="call-actions">
+    <button class="call-action-btn accept-btn" onclick="acceptCall()" title="Принять">✅</button>
+    <button class="call-action-btn decline-btn" onclick="declineCall()" title="Отклонить">❌</button>
+  </div>
+</div>
+
+<!-- Header -->
+<div id="header">
+  <div id="online-dot"></div>
+  <div id="header-info">
+    <div id="header-title">Семейный чат</div>
+    <div id="header-sub">Загрузка…</div>
+  </div>
+  <button id="call-btn" title="Голосовой звонок" onclick="toggleCall()">📞</button>
+</div>
+
+<!-- Messages -->
+<div id="messages"></div>
+
+<!-- Input -->
+<div id="input-area">
+  <div id="rec-indicator">
+    <div id="rec-dot"></div>
+    <span id="rec-time">0:00</span>
+    <span>Запись…</span>
+  </div>
+  <textarea id="msg-input" placeholder="Сообщение…" rows="1"
+    oninput="autoResize(this)"
+    onkeydown="handleKey(event)"></textarea>
+  <button class="icon-btn" id="voice-btn" title="Голосовое сообщение" onclick="toggleVoice()">🎤</button>
+  <button id="send-btn" title="Отправить" onclick="sendText()">➤</button>
+</div>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+// ═══════════════ ИНИЦИАЛИЗАЦИЯ ═══════════════
+firebase.initializeApp(FIREBASE_CONFIG);
+const db = firebase.database();
+const roomRef = db.ref(`rooms/${ROOM_ID}`);
+const msgsRef = roomRef.child('messages');
+const callRef = roomRef.child('call');
+const presRef = roomRef.child('presence');
+
+let myName = localStorage.getItem('chatName') || '';
+let myId   = localStorage.getItem('chatId')   || (Math.random().toString(36).slice(2));
+localStorage.setItem('chatId', myId);
+
+// ═══════════════ ИМЯ / ВХОД ═══════════════
+if (myName) {
+  document.getElementById('setup-modal').style.display = 'none';
+  initChat();
+} else {
+  document.getElementById('name-input').focus();
+  document.getElementById('name-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') saveName();
+  });
+}
+
+function saveName() {
+  const v = document.getElementById('name-input').value.trim();
+  if (!v) return;
+  myName = v;
+  localStorage.setItem('chatName', v);
+  document.getElementById('setup-modal').style.display = 'none';
+  initChat();
+}
+
+// ═══════════════ ПРИСУТСТВИЕ ═══════════════
+function initChat() {
+  const myPresRef = presRef.child(myId);
+  myPresRef.set({ name: myName, online: true, ts: Date.now() });
+  myPresRef.onDisconnect().update({ online: false, ts: Date.now() });
+
+  presRef.on('value', snap => {
+    const all = snap.val() || {};
+    const others = Object.values(all).filter(u => u.name !== myName);
+    const onlineOthers = others.filter(u => u.online);
+    const dot = document.getElementById('online-dot');
+    const sub = document.getElementById('header-sub');
+    if (onlineOthers.length > 0) {
+      dot.className = 'online';
+      sub.textContent = onlineOthers.map(u => u.name).join(', ') + ' в сети';
+    } else {
+      dot.className = '';
+      sub.textContent = others.length > 0
+        ? 'Никого нет в сети'
+        : 'Ожидание других участников…';
+    }
+  });
+
+  loadMessages();
+  listenForCalls();
+}
+
+// ═══════════════ СООБЩЕНИЯ ═══════════════
+let lastDay = '';
+function loadMessages() {
+  msgsRef.limitToLast(200).on('child_added', snap => {
+    const msg = snap.val();
+    renderMessage(msg);
+  });
+}
+
+function renderMessage(msg) {
+  const container = document.getElementById('messages');
+
+  // Разделитель по дням
+  const d = new Date(msg.ts);
+  const day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  if (day !== lastDay) {
+    lastDay = day;
+    const div = document.createElement('div');
+    div.className = 'day-divider';
+    div.textContent = day;
+    container.appendChild(div);
+  }
+
+  if (msg.type === 'system') {
+    const div = document.createElement('div');
+    div.className = 'sys-msg';
+    div.textContent = msg.text;
+    container.appendChild(div);
+    scrollDown();
+    return;
+  }
+
+  const isMine = msg.senderId === myId;
+  const wrap = document.createElement('div');
+  wrap.className = `msg-wrap ${isMine ? 'mine' : 'theirs'}`;
+
+  const sender = document.createElement('div');
+  sender.className = 'msg-sender';
+  sender.textContent = isMine ? 'Вы' : msg.sender;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+
+  if (msg.type === 'audio') {
+    bubble.innerHTML = `
+      <div class="audio-msg">
+        <button class="audio-play-btn" onclick="playAudio(this, '${msg.audioData}')">▶</button>
+        <div>
+          <div style="font-size:13px;color:var(--text)">Голосовое</div>
+          <div class="audio-duration">${msg.duration || ''}</div>
+        </div>
+      </div>`;
+  } else {
+    bubble.textContent = msg.text;
+  }
+
+  const time = document.createElement('div');
+  time.className = 'msg-time';
+  time.textContent = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+  wrap.appendChild(sender);
+  wrap.appendChild(bubble);
+  wrap.appendChild(time);
+  container.appendChild(wrap);
+  scrollDown();
+}
+
+function scrollDown() {
+  const c = document.getElementById('messages');
+  c.scrollTop = c.scrollHeight;
+}
+
+// ═══════════════ ОТПРАВКА ТЕКСТА ═══════════════
+function sendText() {
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text) return;
+  msgsRef.push({
+    type: 'text',
+    text,
+    sender: myName,
+    senderId: myId,
+    ts: Date.now()
+  });
+  input.value = '';
+  input.style.height = 'auto';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendText();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+// ═══════════════ ГОЛОСОВЫЕ СООБЩЕНИЯ ═══════════════
+let mediaRecorder = null;
+let audioChunks   = [];
+let recStartTime  = null;
+let recTimer      = null;
+
+async function toggleVoice() {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    stopRecording();
+  } else {
+    await startRecording();
+  }
+}
+
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(stream, { mimeType: getSupportedMimeType() });
+    audioChunks = [];
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = finishRecording;
+    mediaRecorder.start();
+    recStartTime = Date.now();
+    document.getElementById('voice-btn').classList.add('recording');
+    document.getElementById('rec-indicator').classList.add('show');
+    document.getElementById('msg-input').style.display = 'none';
+    recTimer = setInterval(updateRecTime, 500);
+  } catch(e) {
+    alert('Нет доступа к микрофону. Разреши в настройках браузера.');
+  }
+}
+
+function stopRecording() {
+  if (mediaRecorder) {
+    mediaRecorder.stop();
+    mediaRecorder.stream.getTracks().forEach(t => t.stop());
+  }
+  clearInterval(recTimer);
+  document.getElementById('voice-btn').classList.remove('recording');
+  document.getElementById('rec-indicator').classList.remove('show');
+  document.getElementById('msg-input').style.display = '';
+}
+
+function updateRecTime() {
+  const sec = Math.floor((Date.now() - recStartTime) / 1000);
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  document.getElementById('rec-time').textContent = `${m}:${s.toString().padStart(2,'0')}`;
+  if (sec >= 120) stopRecording(); // макс 2 минуты
+}
+
+function finishRecording() {
+  const duration = Math.floor((Date.now() - recStartTime) / 1000);
+  const blob = new Blob(audioChunks, { type: getSupportedMimeType() });
+  const reader = new FileReader();
+  reader.onloadend = () => {
+    const base64 = reader.result;
+    const m = Math.floor(duration / 60);
+    const s = duration % 60;
+    msgsRef.push({
+      type: 'audio',
+      audioData: base64,
+      duration: `${m}:${s.toString().padStart(2,'0')}`,
+      sender: myName,
+      senderId: myId,
+      ts: Date.now()
+    });
+  };
+  reader.readAsDataURL(blob);
+}
+
+function getSupportedMimeType() {
+  const types = ['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'];
+  for (const t of types) {
+    if (MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return '';
+}
+
+function playAudio(btn, dataUrl) {
+  const audio = new Audio(dataUrl);
+  btn.textContent = '⏸';
+  audio.play();
+  audio.onended = () => { btn.textContent = '▶'; };
+  audio.onerror = () => { btn.textContent = '▶'; alert('Не удалось воспроизвести'); };
+}
+
+// ═══════════════ ЗВОНКИ (WebRTC) ═══════════════
+let peerConn = null;
+let localStream = null;
+let remoteAudio = new Audio();
+remoteAudio.autoplay = true;
+let isCalling = false;
+let isInCall  = false;
+
+const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+];
+
+async function toggleCall() {
+  if (isInCall) {
+    hangUp(true);
+  } else if (!isCalling) {
+    await startCall();
+  }
+}
+
+async function startCall() {
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch(e) {
+    alert('Нет доступа к микрофону.');
+    return;
+  }
+
+  isCalling = true;
+  setCallBtn('ringing');
+
+  peerConn = createPeer();
+  localStream.getTracks().forEach(t => peerConn.addTrack(t, localStream));
+
+  const offer = await peerConn.createOffer();
+  await peerConn.setLocalDescription(offer);
+
+  await callRef.set({
+    type: 'offer',
+    sdp: offer.sdp,
+    caller: myName,
+    callerId: myId,
+    ts: Date.now()
+  });
+
+  // ждём answer
+  callRef.on('value', async snap => {
+    const data = snap.val();
+    if (!data) return;
+    if (data.type === 'answer' && data.callerId !== myId) {
+      await peerConn.setRemoteDescription({ type: 'answer', sdp: data.sdp });
+      isInCall = true; isCalling = false;
+      setCallBtn('in-call');
+    }
+    if (data.type === 'ice-remote' && data.callerId !== myId) {
+      const c = JSON.parse(data.candidate);
+      if (c) peerConn.addIceCandidate(c).catch(()=>{});
+    }
+    if (data.type === 'hangup') { hangUp(false); }
+  });
+}
+
+async function acceptCall() {
+  const snap = await callRef.once('value');
+  const data = snap.val();
+  if (!data || data.type !== 'offer') return;
+
+  document.getElementById('incoming-call').classList.remove('show');
+
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch(e) { alert('Нет доступа к микрофону.'); return; }
+
+  peerConn = createPeer();
+  localStream.getTracks().forEach(t => peerConn.addTrack(t, localStream));
+
+  await peerConn.setRemoteDescription({ type: 'offer', sdp: data.sdp });
+  const answer = await peerConn.createAnswer();
+  await peerConn.setLocalDescription(answer);
+
+  await callRef.set({
+    type: 'answer',
+    sdp: answer.sdp,
+    callerId: myId,
+    ts: Date.now()
+  });
+
+  isInCall = true;
+  setCallBtn('in-call');
+
+  callRef.on('value', snap => {
+    const d = snap.val();
+    if (!d) return;
+    if (d.type === 'ice-remote' && d.callerId !== myId) {
+      const c = JSON.parse(d.candidate);
+      if (c) peerConn.addIceCandidate(c).catch(()=>{});
+    }
+    if (d.type === 'hangup') hangUp(false);
+  });
+}
+
+function declineCall() {
+  document.getElementById('incoming-call').classList.remove('show');
+  callRef.set({ type: 'hangup', ts: Date.now() });
+}
+
+function createPeer() {
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  pc.onicecandidate = e => {
+    callRef.set({
+      type: 'ice-remote',
+      candidate: JSON.stringify(e.candidate),
+      callerId: myId,
+      ts: Date.now()
+    });
+  };
+  pc.ontrack = e => {
+    remoteAudio.srcObject = e.streams[0];
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+      hangUp(false);
+    }
+  };
+  return pc;
+}
+
+function hangUp(notify) {
+  if (peerConn) { peerConn.close(); peerConn = null; }
+  if (localStream) { localStream.getTracks().forEach(t=>t.stop()); localStream = null; }
+  remoteAudio.srcObject = null;
+  isCalling = false; isInCall = false;
+  setCallBtn('');
+  callRef.off();
+  if (notify) callRef.set({ type: 'hangup', ts: Date.now() });
+}
+
+function setCallBtn(state) {
+  const btn = document.getElementById('call-btn');
+  btn.className = state ? `in-call ${state === 'in-call' ? 'in-call' : state}` : '';
+  btn.textContent = isInCall ? '📵' : '📞';
+  btn.title = isInCall ? 'Завершить звонок' : 'Голосовой звонок';
+}
+
+function listenForCalls() {
+  callRef.on('value', snap => {
+    const data = snap.val();
+    if (!data) return;
+    if (data.type === 'offer' && data.callerId !== myId && !isInCall && !isCalling) {
+      document.getElementById('caller-name').textContent = data.caller + ' звонит…';
+      document.getElementById('incoming-call').classList.add('show');
+    }
+  });
+}
+</script>
+</body>
+</html>
